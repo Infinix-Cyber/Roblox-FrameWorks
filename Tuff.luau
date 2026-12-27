@@ -1,0 +1,837 @@
+if _G.ToolVoidLoaded then
+	print("[ToolVoid] Already loaded. Skipping duplicate.")
+	return
+end
+_G.ToolVoidLoaded = true
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local lp = Players.LocalPlayer
+
+local VERSION = "v5.2.0"
+local AUTHOR = "R_scripters"
+local TESTERS = {
+	"@rbx_le_go89",
+	"@aa_4444",
+	"@flute_player"
+}
+local IS_OWNER = (lp.Name == "R_Scripters" or lp.DisplayName == "R_Scripters")
+
+local currentMode = "SUMMON"
+local selectedToolName = nil
+local isProcessing = false
+local originalPos = nil
+local allowTeleportBack = false
+local OrgDestroyHeight = workspace.FallenPartsDestroyHeight or -500
+local EXTREME_VOID_CFRAME = CFrame.new(9e9, 9999999, 9e9)
+
+_G.fireworkPhase = 0
+_G.fireworkTime = 0
+_G.meteorPhase = 0
+_G.meteorTime = 0
+_G.nukePhase = 0
+_G.nukeTime = 0
+
+local PAGE = 1
+
+local MODES_PAGE1 = {
+	summon = "SUMMON", abyss = "ABYSS", purgatory = "PURGATORY", whirlpool = "WHIRLPOOL",
+	supernova = "SUPERNOVA", banish = "BANISH", graviton = "GRAVITON", rotor = "ROTOR",
+	cataclysm = "CATACLYSM", invert = "INVERT", satellite = "SATELLITE", ascension = "ASCENSION",
+	chaos = "CHAOS", seizure = "SEIZURE", abyssal = "ABYSSAL", updraft = "UPDRAFT",
+	downburst = "DOWNBURST", cyclone = "CYCLONE", annihilator = "ANNIHILATOR", catapult = "CATAPULT",
+	rebound = "REBOUND", nullify = "NULLIFY",
+}
+
+local MODES_PAGE2 = {
+	repel = "REPEL", attract = "ATTRACT", hurl = "HURL", crush = "CRUSH",
+	obliterate = "OBLITERATE", impact = "IMPACT", condense = "CONDENSE", helix = "HELIX",
+}
+
+local MODES_PAGE3 = {
+	eventhorizon = "EVENTHORIZON", armageddon = "ARMAGEDDON", stasis = "STASIS",
+	extermination = "EXTERMINATION", maelstrom = "MAELSTROM", collapse = "COLLAPSE",
+	fragment = "FRAGMENT", hyperdrive = "HYPERDRIVE",
+}
+
+local MODES_PAGE4 = {
+	annihilate = "ANNIHILATE", decimate = "DECIMATE", eradicate = "ERADICATE",
+	obliterate = "OBLITERATE", purge = "PURGE", ruin = "RUIN",
+	devastate = "DEVASTATE", shatter = "SHATTER",
+}
+
+local SOON_PAGE1 = { judgement = "JUDGEMENT", extinction = "EXTINCTION" }
+local SOON_PAGE2 = { rupture = "RUPTURE", implode = "IMPLODE" }
+local SOON_PAGE3 = { godslayer = "GODSLAYER", ragnarok = "RAGNAROK", apocalypse = "APOCALYPSE" }
+local SOON_PAGE4 = { armageddon = "ARMAGEDDON", extinction = "EXTINCTION", judgement = "JUDGEMENT" }
+
+local function FireServerCmd(...)
+	return ReplicatedStorage:WaitForChild("01_server"):FireServer(...)
+end
+local function ForceServerReset() FireServerCmd("cmd", "-re") end
+local function FastRespawn() FireServerCmd("cmd", "-rs") end
+local function RemoveHats() FireServerCmd("cmd", "-ch") end
+
+local function GetPlr(name)
+	if not name or name == "" then return end
+	name = name:lower():gsub("([%.%+%-%*%?%[%]%^%$%(%)%%])", "%%%1")
+	for _, a in Players:GetPlayers() do
+		if a ~= lp then
+			local char = a.Character
+			if char then
+				local hrp = char:FindFirstChild("HumanoidRootPart")
+				if hrp then
+					local n, d = a.Name:lower(), a.DisplayName:lower()
+					if n:find("^" .. name) or d:find("^" .. name) then
+						return a
+					end
+				end
+			end
+		end
+	end
+end
+
+local function mainRun(targetName)
+	local target = GetPlr(targetName)
+	if not target then return false end
+
+	local targetchar = target.Character
+	local targethrp = targetchar and targetchar:WaitForChild("HumanoidRootPart", 5)
+	if not targethrp then return false end
+
+	local thum = targetchar:FindFirstChildOfClass("Humanoid")
+	if not thum or thum.Health <= 0 then return false end
+
+	local char = lp.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local backpack = lp.Backpack
+	if not char then return false end
+
+	local tools = {}
+	for _, t in ipairs(char:GetChildren()) do
+		if t:IsA("Tool") and t:FindFirstChild("Handle") then table.insert(tools, t) end
+	end
+	if backpack then
+		for _, t in ipairs(backpack:GetChildren()) do
+			if t:IsA("Tool") and t:FindFirstChild("Handle") then table.insert(tools, t) end
+		end
+	end
+	if #tools == 0 then return "NO TOOL" end
+
+	local Tool = tools[1]
+
+	if char.Humanoid.RigType ~= Enum.HumanoidRigType.R6 then
+		FireServerCmd("cmd", "-r6")
+	end
+	task.wait(0.2)
+
+	RemoveHats()
+	local originalDestroyHeight = workspace.FallenPartsDestroyHeight
+
+	char.Archivable = true
+	local Clone = char:Clone()
+	task.wait(0.05)
+	lp.Character = Clone
+	task.wait(0.1)
+	lp.Character = char
+	task.wait(0.1)
+
+	if hrp then hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end
+	local oldHumanoid = char:FindFirstChildOfClass("Humanoid")
+	if oldHumanoid then oldHumanoid:Destroy() end
+	task.wait(0.05)
+	local Humanoid = Instance.new("Humanoid")
+	Humanoid.Parent = char
+	task.wait(0.05)
+
+	Tool.Grip = CFrame.new(0, 0, 0)
+	Tool.Parent = char
+	local handle = Tool:FindFirstChild("Handle")
+
+	local noclipConn = RunService.Stepped:Connect(function()
+		if char then
+			for _, v in pairs(char:GetDescendants()) do
+				if v:IsA("BasePart") then v.CanCollide = false end
+			end
+		end
+	end)
+
+	local hasInteracted = false
+	local interactTime = 0
+	local startTime = os.clock()
+
+	repeat
+		RunService.Stepped:Wait()
+		if not Tool or not Tool:IsDescendantOf(game) then break end
+		if Tool.Parent ~= char and Tool.Parent ~= targetchar and Tool.Parent ~= workspace then break end
+		if not hasInteracted and (os.clock() - startTime > 5.0) then break end
+
+		if targetchar and targethrp and hrp then
+			if not thum or thum.Health <= 0 then break end
+
+			if Tool.Parent == targetchar and not hasInteracted then
+				hasInteracted = true
+				interactTime = os.clock()
+				if currentMode == "SUMMON" then
+					task.wait(0.08)
+					break
+				else
+					task.wait(0.02)
+				end
+			end
+			if hasInteracted then
+				pcall(function()
+					if currentMode == "PURGATORY" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local targetVoidCFrame = CFrame.new(hrp.Position.X, (OrgDestroyHeight or originalDestroyHeight or -500) - 25, hrp.Position.Z)
+						hrp.CFrame = targetVoidCFrame
+						targethrp.CFrame = targetVoidCFrame
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "ABYSS" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						hrp.CFrame = EXTREME_VOID_CFRAME
+						targethrp.CFrame = EXTREME_VOID_CFRAME
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "SUMMON" then
+						if originalPos then
+							hrp.CFrame = originalPos
+							targethrp.CFrame = originalPos
+							targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+						end
+					elseif currentMode == "WHIRLPOOL" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						hrp.CFrame = targethrp.CFrame
+						targethrp.AssemblyAngularVelocity = Vector3.new(0, 300, 0)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "SUPERNOVA" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						hrp.CFrame = targethrp.CFrame
+						if _G.fireworkPhase == 0 then
+							_G.fireworkPhase = 1
+							_G.fireworkTime = os.clock()
+							targethrp.AssemblyLinearVelocity = Vector3.new(0, 500, 0)
+						elseif _G.fireworkPhase == 1 and (os.clock() - _G.fireworkTime > 0.5) then
+							_G.fireworkPhase = 2
+							targethrp.AssemblyLinearVelocity = Vector3.new(math.random(-500, 500), math.random(-500, 500), math.random(-500, 500))
+						end
+					elseif currentMode == "BANISH" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						hrp.CFrame = targethrp.CFrame
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.random(-1000, 1000), 0, math.random(-1000, 1000))
+					elseif currentMode == "GRAVITON" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.CFrame = hrp.CFrame * CFrame.new(0, 0, -5)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "ROTOR" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						hrp.CFrame = targethrp.CFrame
+						targethrp.AssemblyAngularVelocity = Vector3.new(0, 500, 0)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 50, 0)
+					elseif currentMode == "CATACLYSM" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.CFrame = targethrp.CFrame * CFrame.new(math.random(-1, 1), math.random(-1, 1), math.random(-1, 1))
+					elseif currentMode == "INVERT" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.CFrame = targethrp.CFrame * CFrame.Angles(math.pi, 0, 0)
+					elseif currentMode == "SATELLITE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local angle = (os.clock() - interactTime) * 10
+						targethrp.CFrame = hrp.CFrame * CFrame.new(math.cos(angle) * 10, 0, math.sin(angle) * 10)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "ASCENSION" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 2000, 0)
+					elseif currentMode == "CHAOS" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.random(-500, 500), math.random(-500, 500), math.random(-500, 500))
+					elseif currentMode == "SEIZURE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyAngularVelocity = Vector3.new(0, 600, 0)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 10, 0)
+					elseif currentMode == "ABYSSAL" then
+						workspace.FallenPartsDestroyHeight = -10000
+						targethrp.CFrame = CFrame.new(targethrp.Position.X, -9500, targethrp.Position.Z)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, -200, 0)
+					elseif currentMode == "UPDRAFT" then
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 1000, 0)
+					elseif currentMode == "DOWNBURST" then
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, -1000, 0)
+					elseif currentMode == "CYCLONE" then
+						local angle = (os.clock() - interactTime) * 20
+						targethrp.AssemblyAngularVelocity = Vector3.new(0, 1000, 0)
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * 300, 50, math.sin(angle) * 300)
+					elseif currentMode == "ANNIHILATOR" then
+						local a = (os.clock() - interactTime) * 30
+						targethrp.AssemblyAngularVelocity = Vector3.new(math.cos(a) * 800, math.sin(a) * 800, math.cos(a) * 800)
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.sin(a) * 100, 50, math.cos(a) * 100)
+					elseif currentMode == "CATAPULT" then
+						local dir = (hrp.Position - targethrp.Position).Unit
+						targethrp.AssemblyLinearVelocity = dir * 1500 + Vector3.new(0, 500, 0)
+					elseif currentMode == "REBOUND" then
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 800, 0)
+					elseif currentMode == "NULLIFY" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local nan = 0/0
+						targethrp.CFrame = CFrame.new(nan, nan, nan)
+						targethrp.AssemblyLinearVelocity = Vector3.new(nan, nan, nan)
+					elseif currentMode == "REPEL" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local dir = (targethrp.Position - hrp.Position).Unit
+						targethrp.AssemblyLinearVelocity = dir * 800
+					elseif currentMode == "ATTRACT" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local dir = (hrp.Position - targethrp.Position).Unit
+						targethrp.AssemblyLinearVelocity = dir * 800
+					elseif currentMode == "HURL" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local dir = (targethrp.Position - hrp.Position).Unit
+						targethrp.AssemblyLinearVelocity = dir * 1200 + Vector3.new(0, 600, 0)
+					elseif currentMode == "CRUSH" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 600, 0)
+						targethrp.AssemblyAngularVelocity = Vector3.new(0, 400, 0)
+						task.wait(0.15)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, -2000, 0)
+					elseif currentMode == "IMPACT" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						if _G.meteorPhase == 0 then
+							_G.meteorPhase = 1
+							_G.meteorTime = os.clock()
+							targethrp.AssemblyLinearVelocity = Vector3.new(0, 3000, 0)
+						elseif _G.meteorPhase == 1 and (os.clock() - _G.meteorTime > 0.5) then
+							_G.meteorPhase = 2
+							targethrp.AssemblyLinearVelocity = Vector3.new(0, -2000, 0)
+						end
+					elseif currentMode == "HELIX" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local angle = (os.clock() - interactTime) * 15
+						local radius = 5 + ((os.clock() - interactTime) * 20) % 30
+						local height = ((os.clock() - interactTime) * 100) % 40 - 20
+						targethrp.CFrame = hrp.CFrame * CFrame.new(math.cos(angle) * radius, height, math.sin(angle) * radius)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "OBLITERATE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.random(-2000, 2000), math.random(500, 2000), math.random(-2000, 2000))
+					elseif currentMode == "CONDENSE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, -5000, 0)
+						targethrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "MAELSTROM" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local angle = (os.clock() - interactTime) * 20
+						local radius = math.max(1, 10 - ((os.clock() - interactTime) * 5) % 10)
+						local y = -((os.clock() - interactTime) * 30)
+						targethrp.CFrame = hrp.CFrame * CFrame.new(math.cos(angle) * radius, y, math.sin(angle) * radius)
+						targethrp.AssemblyAngularVelocity = Vector3.new(0, 1500, 0)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "COLLAPSE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y, hrp.Position.Z)
+						targethrp.AssemblyAngularVelocity = Vector3.new(3000, 3000, 3000)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "FRAGMENT" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local ang = math.random() * math.pi * 2
+						local r = math.random(5, 20)
+						targethrp.CFrame = hrp.CFrame * CFrame.new(math.cos(ang) * r, math.random(-5, 5), math.sin(ang) * r)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "HYPERDRIVE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyAngularVelocity = Vector3.new(5000, 5000, 5000)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 1000, 0)
+					elseif currentMode == "EVENTHORIZON" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									local dir = (hrp.Position - h.Position)
+									if dir.Magnitude > 0.1 then
+										h.AssemblyLinearVelocity = dir.Unit * 1000
+									end
+								end
+							end
+						end
+					elseif currentMode == "ARMAGEDDON" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						if _G.nukePhase == 0 then
+							_G.nukePhase = 1
+							_G.nukeTime = os.clock()
+							for _, plr in ipairs(Players:GetPlayers()) do
+								if plr ~= lp and plr.Character then
+									local h = plr.Character:FindFirstChild("HumanoidRootPart")
+									if h then
+										h.AssemblyLinearVelocity = Vector3.new(math.random(-1500, 1500), 2500, math.random(-1500, 1500))
+									end
+								end
+							end
+						elseif _G.nukePhase == 1 and (os.clock() - _G.nukeTime > 0.4) then
+							_G.nukePhase = 2
+							for _, plr in ipairs(Players:GetPlayers()) do
+								if plr ~= lp and plr.Character then
+									local h = plr.Character:FindFirstChild("HumanoidRootPart")
+									if h then
+										h.AssemblyLinearVelocity = Vector3.new(math.random(-1000, 1000), -3000, math.random(-1000, 1000))
+									end
+								end
+							end
+						end
+					elseif currentMode == "STASIS" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+									h.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+								end
+							end
+						end
+					elseif currentMode == "EXTERMINATION" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.CFrame = EXTREME_VOID_CFRAME
+									h.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+								end
+							end
+						end
+					elseif currentMode == "JUDGEMENT" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.AssemblyLinearVelocity = Vector3.new(math.random(-1500, 1500), -3000, math.random(-1500, 1500))
+									h.AssemblyAngularVelocity = Vector3.new(3000, 3000, 3000)
+								end
+							end
+						end
+					elseif currentMode == "EXTINCTION" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.CFrame = EXTREME_VOID_CFRAME
+									h.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+									h.AssemblyAngularVelocity = Vector3.new(5000, 5000, 5000)
+								end
+							end
+						end
+					elseif currentMode == "RUPTURE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.random(-5000, 5000), math.random(-5000, 5000), math.random(-5000, 5000))
+						targethrp.AssemblyAngularVelocity = Vector3.new(math.random(-5000, 5000), math.random(-5000, 5000), math.random(-5000, 5000))
+					elseif currentMode == "IMPLODE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y, hrp.Position.Z)
+									h.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+									h.AssemblyAngularVelocity = Vector3.new(4000, 4000, 4000)
+								end
+							end
+						end
+					elseif currentMode == "GODSLAYER" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.CFrame = CFrame.new(targethrp.Position.X, -10000, targethrp.Position.Z)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, -5000, 0)
+						targethrp.AssemblyAngularVelocity = Vector3.new(5000, 5000, 5000)
+					elseif currentMode == "RAGNAROK" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						if _G.nukePhase == 0 then
+							_G.nukePhase = 1
+							_G.nukeTime = os.clock()
+							for _, plr in ipairs(Players:GetPlayers()) do
+								if plr ~= lp and plr.Character then
+									local h = plr.Character:FindFirstChild("HumanoidRootPart")
+									if h then
+										h.AssemblyLinearVelocity = Vector3.new(math.random(-3000, 3000), 5000, math.random(-3000, 3000))
+										h.AssemblyAngularVelocity = Vector3.new(4000, 4000, 4000)
+									end
+								end
+							end
+						elseif _G.nukePhase == 1 and (os.clock() - _G.nukeTime > 0.5) then
+							_G.nukePhase = 2
+							for _, plr in ipairs(Players:GetPlayers()) do
+								if plr ~= lp and plr.Character then
+									local h = plr.Character:FindFirstChild("HumanoidRootPart")
+									if h then
+										h.AssemblyLinearVelocity = Vector3.new(math.random(-2000, 2000), -5000, math.random(-2000, 2000))
+									end
+								end
+							end
+						end
+					elseif currentMode == "APOCALYPSE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.CFrame = EXTREME_VOID_CFRAME
+									h.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+									h.AssemblyAngularVelocity = Vector3.new(8000, 8000, 8000)
+								end
+							end
+						end
+					elseif currentMode == "ANNIHILATE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 5000, 0)
+						targethrp.AssemblyAngularVelocity = Vector3.new(5000, 5000, 5000)
+					elseif currentMode == "DECIMATE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.random(-3000, 3000), 3000, math.random(-3000, 3000))
+						targethrp.AssemblyAngularVelocity = Vector3.new(3000, 3000, 3000)
+					elseif currentMode == "ERADICATE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.CFrame = EXTREME_VOID_CFRAME
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "PURGE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.AssemblyLinearVelocity = Vector3.new(0, -5000, 0)
+								end
+							end
+						end
+					elseif currentMode == "RUIN" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.CFrame = CFrame.new(targethrp.Position.X, -10000, targethrp.Position.Z)
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, -5000, 0)
+					elseif currentMode == "DEVASTATE" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						for _, plr in ipairs(Players:GetPlayers()) do
+							if plr ~= lp and plr.Character then
+								local h = plr.Character:FindFirstChild("HumanoidRootPart")
+								if h then
+									h.AssemblyLinearVelocity = Vector3.new(math.random(-3000, 3000), 5000, math.random(-3000, 3000))
+								end
+							end
+						end
+					elseif currentMode == "SHATTER" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						targethrp.AssemblyLinearVelocity = Vector3.new(math.random(-5000, 5000), math.random(-5000, 5000), math.random(-5000, 5000))
+						targethrp.AssemblyAngularVelocity = Vector3.new(math.random(-5000, 5000), math.random(-5000, 5000), math.random(-5000, 5000))
+					end
+				end)
+				if os.clock() - interactTime > 2.0 then break end
+			else
+				pcall(function()
+					if currentMode == "ABYSS" then
+						hrp.CFrame = targethrp.CFrame
+						hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "PURGATORY" then
+						workspace.FallenPartsDestroyHeight = 0/1/0
+						local preVoidCFrame = CFrame.new(originalPos.Position.X, (OrgDestroyHeight or originalDestroyHeight or -500) - 25, originalPos.Position.Z)
+						hrp.CFrame = preVoidCFrame
+						hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+						targethrp.CFrame = handle.CFrame
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					elseif currentMode == "REPEL" or currentMode == "ATTRACT" or currentMode == "HURL" or currentMode == "CRUSH" or currentMode == "OBLITERATE" or currentMode == "IMPACT" or currentMode == "CONDENSE" or currentMode == "HELIX" or currentMode == "MAELSTROM" or currentMode == "COLLAPSE" or currentMode == "FRAGMENT" or currentMode == "HYPERDRIVE" or currentMode == "EVENTHORIZON" or currentMode == "ARMAGEDDON" or currentMode == "STASIS" or currentMode == "EXTERMINATION" or currentMode == "JUDGEMENT" or currentMode == "EXTINCTION" or currentMode == "RUPTURE" or currentMode == "IMPLODE" or currentMode == "GODSLAYER" or currentMode == "RAGNAROK" or currentMode == "APOCALYPSE" or currentMode == "ANNIHILATE" or currentMode == "DECIMATE" or currentMode == "ERADICATE" or currentMode == "PURGE" or currentMode == "RUIN" or currentMode == "DEVASTATE" or currentMode == "SHATTER" or currentMode == "WHIRLPOOL" or currentMode == "SUPERNOVA" or currentMode == "BANISH" or currentMode == "GRAVITON" or currentMode == "ROTOR" or currentMode == "CATACLYSM" or currentMode == "INVERT" or currentMode == "SATELLITE" or currentMode == "ASCENSION" or currentMode == "CHAOS" or currentMode == "SEIZURE" or currentMode == "ABYSSAL" or currentMode == "UPDRAFT" or currentMode == "DOWNBURST" or currentMode == "CYCLONE" or currentMode == "ANNIHILATOR" or currentMode == "CATAPULT" or currentMode == "REBOUND" or currentMode == "NULLIFY" then
+						hrp.CFrame = targethrp.CFrame
+						hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					else
+						targethrp.CFrame = handle.CFrame
+						targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+						hrp.CFrame = originalPos
+						hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+					end
+				end)
+			end
+		else
+			break
+		end
+	until Tool.Parent == workspace
+
+	workspace.FallenPartsDestroyHeight = originalDestroyHeight
+	if noclipConn then noclipConn:Disconnect() end
+
+	if currentMode == "SUMMON" then
+		if hrp and originalPos then
+			pcall(function()
+				hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+				hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+				hrp.CFrame = originalPos
+				targethrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+				targethrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+				targethrp.CFrame = originalPos
+			end)
+			task.wait(0.15)
+		end
+	else
+		if hrp and originalPos then
+			hrp.CFrame = originalPos
+			RunService.Heartbeat:Wait()
+		end
+	end
+
+	_G.fireworkPhase = 0
+	_G.fireworkTime = 0
+	_G.meteorPhase = 0
+	_G.meteorTime = 0
+	_G.nukePhase = 0
+	_G.nukeTime = 0
+
+	lp.Character = nil
+	return true
+end
+
+local function ExecuteSequence(targetName)
+	if isProcessing then return end
+	local char = lp.Character
+	if not char or not char:FindFirstChildOfClass("Humanoid") then return "NO CHAR" end
+
+	isProcessing = true
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	originalPos = hrp and hrp.CFrame or nil
+	allowTeleportBack = true
+
+	local successStatus = mainRun(targetName)
+	if not successStatus or successStatus == "NO TOOL" then
+		isProcessing = false
+		originalPos = nil
+		allowTeleportBack = false
+		_G.fireworkPhase = 0
+		_G.fireworkTime = 0
+		_G.meteorPhase = 0
+		_G.meteorTime = 0
+		_G.nukePhase = 0
+		_G.nukeTime = 0
+		return (successStatus == "NO TOOL") and "NO TOOL" or "NOT FOUND"
+	end
+
+	lp.Character = nil
+	if currentMode == "SUMMON" then
+		FastRespawn()
+	else
+		ForceServerReset()
+	end
+
+	task.wait(0.05)
+	local deadline = os.clock() + 0.2
+	while not lp.Character and os.clock() < deadline do task.wait(0.02) end
+
+	if allowTeleportBack and originalPos and lp.Character then
+		local newChar = lp.Character
+		local h = newChar:FindFirstChild("HumanoidRootPart")
+		if h then
+			h.CFrame = originalPos
+			h.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+			h.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+		end
+	end
+
+	originalPos = nil
+	allowTeleportBack = false
+	isProcessing = false
+	task.wait(0.05)
+	return "SUCCESS"
+end
+
+local function ResolveTargets(arg, count)
+	count = count or 1
+	local targets = {}
+	if arg == "all" then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= lp and plr.Character then
+				local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 then table.insert(targets, plr.Name) end
+			end
+		end
+		for i = #targets, 2, -1 do
+			local j = math.random(i)
+			targets[i], targets[j] = targets[j], targets[i]
+		end
+	elseif arg == "random" then
+		local all = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= lp and plr.Character then
+				local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 then table.insert(all, plr.Name) end
+			end
+		end
+		for _ = 1, math.min(count, #all) do
+			local idx = math.random(1, #all)
+			table.insert(targets, table.remove(all, idx))
+		end
+	elseif arg == "nearest" then
+		local candidates = {}
+		local hrp = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= lp and plr.Character then
+					local thrp = plr.Character:FindFirstChild("HumanoidRootPart")
+					local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+					if thrp and hum and hum.Health > 0 then
+						table.insert(candidates, { name = plr.Name, dist = (hrp.Position - thrp.Position).Magnitude })
+					end
+				end
+			end
+			table.sort(candidates, function(a, b) return a.dist < b.dist end)
+			for i = 1, math.min(count, #candidates) do
+				table.insert(targets, candidates[i].name)
+			end
+		end
+	else
+		table.insert(targets, arg)
+	end
+	return targets
+end
+
+local function SetMode(mode)
+	currentMode = mode
+	_G.fireworkPhase = 0
+	_G.fireworkTime = 0
+	_G.meteorPhase = 0
+	_G.meteorTime = 0
+	_G.nukePhase = 0
+	_G.nukeTime = 0
+end
+
+local function RunCommand(mode, arg, count)
+	if not arg or arg == "" then return end
+	SetMode(mode)
+	local targets = ResolveTargets(arg, count or 1)
+	if #targets == 0 then return end
+	for _, name in ipairs(targets) do
+		ExecuteSequence(name)
+		task.wait(0.03)
+	end
+end
+
+local function PrintPage(page)
+	local modes = page == 1 and MODES_PAGE1
+		or (page == 2 and MODES_PAGE2
+		or (page == 3 and MODES_PAGE3
+		or (page == 4 and MODES_PAGE4 or {})))
+	local soon = page == 1 and SOON_PAGE1
+		or (page == 2 and SOON_PAGE2
+		or (page == 3 and SOON_PAGE3
+		or (page == 4 and SOON_PAGE4 or {})))
+	local list = {}
+	for k in pairs(modes) do table.insert(list, ";" .. k .. " [PRESENT]") end
+	for k in pairs(soon) do
+		table.insert(list, ";" .. k .. " [" .. (IS_OWNER and "OWNER" or "SOON") .. "]")
+	end
+	table.sort(list)
+	print("[ToolVoid] Page " .. page .. ": " .. table.concat(list, " "))
+end
+
+local function PrintCredits()
+	print("╔══════════════════════════════════════════════════════════╗")
+	print("║                     R - T O O L K I T                    ║")
+	print("║                       2 0 2 7                            ║")
+	print("╠══════════════════════════════════════════════════════════╣")
+	print("║  BUILD        " .. VERSION .. "                                ║")
+	print("║  AUTHOR       " .. AUTHOR .. "                               ║")
+	print("║  STATUS       IN DEVELOPMENT                             ║")
+	print("║  DREAD LEVEL  9 / 10                                     ║")
+	print("╠══════════════════════════════════════════════════════════╣")
+	print("║  TEAM                                                    ║")
+	print("║    IDEA         R_scripters                              ║")
+	print("║    UI           @aa_4444                                 ║")
+	print("║    TESTERS      @rbx_le_go89  @flute_player              ║")
+	print("╠══════════════════════════════════════════════════════════╣")
+	print("║  CORE PROFILE                                            ║")
+	print("║    TARGETS     R6 / R15                                  ║")
+	print("║    PIPELINE    tool -> clone -> reset                    ║")
+	print("║    MODES       4 PAGES / FULL CONTROL                    ║")
+	print("╠══════════════════════════════════════════════════════════╣")
+	print("║  NEXT DROP                                               ║")
+	print("║    S.E.C.R.E.T / OWNER BUILD                             ║")
+	print("║    LOCKED - 2027                                         ║")
+	print("╚══════════════════════════════════════════════════════════╝")
+end
+
+local function Print2027()
+	print("╔══════════════════════════════════════════════════════════╗")
+	print("║                     R - T O O L K I T                    ║")
+	print("║                       2 0 2 7                            ║")
+	print("╠══════════════════════════════════════════════════════════╣")
+	print("║  BUILD        " .. VERSION .. "                                ║")
+	print("║  AUTHOR       " .. AUTHOR .. "                               ║")
+	print("║  ERA          2027                                       ║")
+	print("║  STATUS       IN DEVELOPMENT                             ║")
+	print("╠══════════════════════════════════════════════════════════╣")
+	print("║  TEAM                                                    ║")
+	print("║    IDEA         R_scripters                              ║")
+	print("║    UI           @aa_4444                                 ║")
+	print("║    TESTERS      @rbx_le_go89  @flute_player              ║")
+	print("╠══════════════════════════════════════════════════════════╣")
+	print("║  CORE PROFILE                                            ║")
+	print("║    TARGETS     R6 / R15                                  ║")
+	print("║    PIPELINE    tool -> clone -> reset                    ║")
+	print("║    MODES       4 PAGES / FULL CONTROL                    ║")
+	print("╚══════════════════════════════════════════════════════════╝")
+end
+
+lp.Chatted:Connect(function(message)
+	if message:sub(1, 1) == "?" then
+		local cmd = message:sub(2):lower()
+		if cmd == "page1" or cmd == "page2" or cmd == "page3" or cmd == "page4" then
+			PAGE = tonumber(cmd:sub(5))
+			PrintPage(PAGE)
+			return
+		elseif cmd == "help" then
+			print("[ToolVoid] " .. VERSION .. " | ?page1 ?page2 ?page3 ?page4 ?help ?ver ?credits ?2027")
+			PrintPage(PAGE)
+			return
+		elseif cmd == "ver" then
+			print("[ToolVoid] " .. VERSION .. " by " .. AUTHOR)
+			return
+		elseif cmd == "credits" then
+			PrintCredits()
+			return
+		elseif cmd == "2027" then
+			Print2027()
+			return
+		end
+	end
+
+	local command, rest = message:match("^;(%w+)%s+(.+)$")
+	if not command or not rest then return end
+	command = command:lower()
+
+	local parts = {}
+	for p in rest:gmatch("%S+") do table.insert(parts, p) end
+	local arg = (parts[1] or ""):lower()
+	local count = tonumber(parts[2]) or 1
+
+	local modes = PAGE == 1 and MODES_PAGE1
+		or (PAGE == 2 and MODES_PAGE2
+		or (PAGE == 3 and MODES_PAGE3
+		or (PAGE == 4 and MODES_PAGE4 or {})))
+	local soon = PAGE == 1 and SOON_PAGE1
+		or (PAGE == 2 and SOON_PAGE2
+		or (PAGE == 3 and SOON_PAGE3
+		or (PAGE == 4 and SOON_PAGE4 or {})))
+
+	if soon[command] then
+		if IS_OWNER then
+			RunCommand(soon[command], arg, count)
+		else
+			print("[ToolVoid] " .. soon[command] .. " — SOON, not implemented yet.")
+		end
+		return
+	end
+
+	local mode = modes[command]
+	if mode then
+		RunCommand(mode, arg, count)
+	else
+		print("[ToolVoid] Mode '" .. command .. "' not on page " .. PAGE)
+	end
+end)
+
+print("[ToolVoid] " .. VERSION .. " loaded. Author: " .. AUTHOR)
+PrintCredits()
+PrintPage(1)
+print("Use ?page1 / ?page2 / ?page3 / ?page4. ?help, ?ver, ?credits, ?2027.")
